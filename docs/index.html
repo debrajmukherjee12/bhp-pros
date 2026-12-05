@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bengaluru House Price Predictor</title>
+<meta name="description" content="Estimate the price of a house in Bengaluru with a Linear Regression model that runs in your browser.">
+<style>
+  :root{--bg:#f5f7fb;--card:#fff;--text:#1b2433;--muted:#667085;--line:#e4e8f0;--brand:#0f766e;--warn:#b45309}
+  @media(prefers-color-scheme:dark){:root{--bg:#0f1420;--card:#171d2c;--text:#e8ecf5;--muted:#8d97ad;--line:#27304a;--brand:#2dd4bf;--warn:#fbbf24}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:32px 20px 8px;max-width:1000px;margin:auto}
+  h1{margin:0 0 6px;font-size:28px}
+  header p{margin:0;color:var(--muted)}
+  .badges{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+  .badge{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--muted)}
+  .badge b{color:var(--text)}
+  main{max-width:1000px;margin:20px auto 40px;padding:0 20px;display:grid;grid-template-columns:1.3fr 1fr;gap:20px;align-items:start}
+  @media(max-width:820px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+  h2{font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+  .full{grid-column:1/-1}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+  select,input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font-size:14px}
+  button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:10px;background:var(--brand);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+  @media(prefers-color-scheme:dark){button{color:#06201d}}
+  .price{font-size:42px;font-weight:700;line-height:1.1}
+  .sub{color:var(--muted);margin:6px 0 14px}
+  .row{display:flex;justify-content:space-between;font-size:14px;padding:7px 0;border-bottom:1px solid var(--line)}
+  .hint{color:var(--muted);font-size:13px;margin-top:10px}
+  .warn{color:var(--warn);font-size:13px;margin-top:10px}
+  #err{color:#dc2626;margin-top:10px;font-size:14px}
+  footer{max-width:1000px;margin:0 auto 40px;padding:0 20px;color:var(--muted);font-size:13px}
+  footer a{color:var(--brand)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bengaluru House Price Predictor</h1>
+  <p>Enter a property's details and get an estimated price. The model runs entirely in your browser.</p>
+  <div class="badges" id="badges"></div>
+</header>
+<main>
+  <form id="f" class="card" autocomplete="off">
+    <h2>Property details</h2>
+    <div class="grid">
+      <div class="full">
+        <label>Location (start typing)</label>
+        <input name="location" list="locs" value="Whitefield" required>
+        <datalist id="locs"></datalist>
+      </div>
+      <div><label>Area type</label><select name="area_type"></select></div>
+      <div><label>Total area (sqft)</label><input type="number" name="total_sqft" min="100" step="1" value="1200" required></div>
+      <div><label>Bedrooms (BHK)</label><input type="number" name="bhk" min="1" max="10" step="1" value="2" required></div>
+      <div><label>Bathrooms</label><input type="number" name="bath" min="1" max="12" step="1" value="2" required></div>
+      <div><label>Balconies</label><input type="number" name="balcony" min="0" max="5" step="1" value="1" required></div>
+      <div><label>Ready to move</label><select name="ready_to_move"><option>Yes</option><option>No</option></select></div>
+    </div>
+    <button type="submit">Estimate price</button>
+    <div id="err"></div>
+  </form>
+
+  <section class="card">
+    <h2>Estimated price</h2>
+    <div id="empty" class="hint">Fill in the details and press <b>Estimate price</b>.</div>
+    <div id="res" hidden>
+      <div class="price" id="price"></div>
+      <div class="sub" id="crore"></div>
+      <div class="row"><span>Typical error of this model</span><span id="mae"></span></div>
+      <div class="row"><span>Price per sqft</span><span id="pps"></span></div>
+      <div class="warn" id="note" hidden></div>
+      <p class="hint">This is an estimate from a simple model, not a valuation. It tends to underestimate very expensive properties.</p>
+    </div>
+  </section>
+</main>
+<footer>
+  Linear Regression trained with scikit-learn on 12,000+ Bengaluru property listings.
+  <a href="https://github.com/YOUR-USERNAME/YOUR-REPO" target="_blank" rel="noopener">View source on GitHub</a>
+</footer>
+
+<script>
+const f = document.getElementById("f");
+const clean = s => s.replace(/\s+/g, " ").trim();
+let M = null, locMap = {};
+
+fetch("model.json").then(r => r.json()).then(m => {
+  M = m;
+  m.locations.forEach(l => locMap[l.toLowerCase()] = l);
+  document.getElementById("locs").innerHTML = m.locations.map(l => `<option value="${l}">`).join("");
+  f.elements["area_type"].innerHTML = m.area_types.map(a => `<option value="${a}">${clean(a)}</option>`).join("");
+  const sb = m.area_types.find(a => a.startsWith("Super")); if (sb) f.elements["area_type"].value = sb;
+  const x = m.metrics;
+  document.getElementById("badges").innerHTML =
+    `<span class="badge">Model: <b>Linear Regression</b></span>
+     <span class="badge">R²: <b>${x.r2}</b></span>
+     <span class="badge">Avg error: <b>${x.mae} lakhs</b></span>
+     <span class="badge">Trained on: <b>${(x.n_train + x.n_test).toLocaleString()} listings</b></span>`;
+}).catch(() => { document.getElementById("err").textContent = "Could not load model.json"; });
+
+function predict(d) {
+  const key = "tnf3__location_" + (d.locKnown ? d.location : "infrequent_sklearn");
+  let z = M.intercept;
+  for (const c of ["total_sqft", "bath", "balcony", "bhk"])
+    z += M.coef["num__" + c] * (d[c] - M.numeric[c].mean) / M.numeric[c].scale;
+  z += M.coef["tnf2__ready_to_move"] * (d.ready_to_move === "Yes" ? 1 : 0);
+  z += (M.coef["tnf3__area_type_" + d.area_type] ?? 0);
+  z += (M.coef[key] ?? 0);
+  return z;
+}
+
+f.addEventListener("submit", e => {
+  e.preventDefault();
+  const err = document.getElementById("err"); err.textContent = "";
+  if (!M) { err.textContent = "Model is still loading, try again."; return; }
+  const d = Object.fromEntries(new FormData(f));
+  for (const c of ["total_sqft", "bhk", "bath", "balcony"]) {
+    d[c] = parseFloat(d[c]);
+    if (!isFinite(d[c]) || d[c] < 0) { err.textContent = "Please enter valid numbers."; return; }
+  }
+  if (d.total_sqft < 300) { err.textContent = "Total area should be at least 300 sqft."; return; }
+  const canon = locMap[clean(d.location).toLowerCase()];
+  d.locKnown = !!canon; if (canon) d.location = canon;
+
+  const lakhs = predict(d);
+  const notes = [];
+  if (!d.locKnown) notes.push("This location is not in the model's list, so an average for less common areas was used.");
+  if (d.total_sqft / d.bhk < 300) notes.push("Less than 300 sqft per bedroom is outside the range the model was trained on.");
+  if (d.bath > d.bhk + 2) notes.push("This many bathrooms for the bedroom count is outside the range the model was trained on.");
+
+  document.getElementById("empty").hidden = true;
+  document.getElementById("res").hidden = false;
+  const priceEl = document.getElementById("price"), croreEl = document.getElementById("crore");
+  if (lakhs < 5) {
+    priceEl.textContent = "Out of range";
+    croreEl.textContent = "These details are too far from the data the model learned from.";
+    document.getElementById("pps").textContent = "-";
+  } else {
+    priceEl.textContent = "₹ " + lakhs.toFixed(1) + " lakhs";
+    croreEl.textContent = "≈ ₹ " + (lakhs / 100).toFixed(2) + " crore";
+    document.getElementById("pps").textContent = "₹ " + Math.round(lakhs * 100000 / d.total_sqft).toLocaleString("en-IN");
+  }
+  document.getElementById("mae").textContent = "± " + M.metrics.mae + " lakhs";
+  const note = document.getElementById("note");
+  note.hidden = !notes.length; note.textContent = notes.join(" ");
+});
+</script>
+</body>
+</html>
