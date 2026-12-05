@@ -2,8 +2,7 @@
 
 A small web app that estimates the price of a house in Bengaluru (in lakhs of rupees). The Linear Regression model runs entirely in the browser, so the site is static and needs no server.
 
-**Live demo:** _paste your GitHub Pages link here_
-
+**Live demo:** https://debrajmukherjee12.github.io/bhp-pros/
 ## About the model
 - Data: Bengaluru House Data, 13,320 listings (12,197 after cleaning)
 - Cleaning: converted `total_sqft` ranges and units to numbers, extracted bedroom counts from `size`, dropped `society` (41% missing), removed unrealistic outliers
